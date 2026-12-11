@@ -1,4 +1,5 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>
 <title>מסלול חלוקת דבש</title>
 <meta name="claude:search" content="כלי בעברית לחלוקת דבש ללקוחות. רשימת לקוחות קבועה, בחירת לקוחות לרשימת המתנה עם תאריך ושעה וימי המתנה, העברה לחלוקה מסודרת לפי נקודת יציאה, ניווט ב-Waze וב-Google Maps, ייצוא לוואטסאפ ושמירה אוטומטית.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -128,7 +129,7 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
   <section id="v-add" hidden>
     <form id="form" autocomplete="off">
       <div>
-        <button type="button" class="btn" id="pick" style="width:100%">ייבוא מקובץ אנשי קשר (vcf)</button>
+        <button type="button" class="btn" id="pick" style="width:100%">בחירה מאנשי הקשר</button>
         <input id="vcf" type="file" multiple hidden>
         <div id="pickmsg" class="stats" style="margin-top:6px"></div>
         <div class="stats" style="margin-top:4px">באנשי קשר: בחר איש קשר, שתף, ושמור כקובץ vcf. אפשר גם להדביק כאן את פרטיו:</div>
@@ -475,16 +476,35 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     pm('');
     if(navigator.contacts&&navigator.contacts.select){
       try{
-        var r=await navigator.contacts.select(['name','address','tel'],{multiple:false});
-        if(r&&r[0]){
-          var c=r[0],a=(c.address&&c.address[0])||{};
-          $('f-name').value=(c.name&&c.name[0])||'';
-          $('f-phone').value=(c.tel&&c.tel[0])||'';
-          $('f-addr').value=[(a.addressLine||[]).join(' '),a.city].filter(Boolean).join(', ');
-          if(!$('f-addr').value)pm('לאיש הקשר אין כתובת, הזן אותה ידנית');
+        var sup=navigator.contacts.getProperties?await navigator.contacts.getProperties():['name','tel'];
+        var want=['name','tel','address'].filter(function(p){return sup.indexOf(p)>-1});
+        if(want.indexOf('name')<0)want.unshift('name');
+        var r=await navigator.contacts.select(want,{multiple:true});
+        if(!r||!r.length)return;
+        var rows=r.map(function(c){
+          var a=(c.address&&c.address[0])||{};
+          return {name:(c.name&&c.name[0])||'',phone:(c.tel&&c.tel[0])||'',
+            address:[(a.addressLine||[]).join(' '),a.city].filter(Boolean).join(', ')};
+        }).filter(function(x){return x.name});
+        if(rows.length===1){
+          $('f-name').value=rows[0].name;$('f-phone').value=rows[0].phone;$('f-addr').value=rows[0].address;
+          pm(rows[0].address?'מילאתי את השדות, בדוק ושמור':'מילאתי שם וטלפון. חסרה כתובת, הזן אותה ידנית');
+        }else{
+          var o=nextOrder(),added=0;
+          rows.forEach(function(x){
+            if(!x.address)return;
+            save({id:uid(),name:x.name,address:x.address,phone:x.phone,createdAt:Date.now(),notes:'',st:'list',order:o+added});added++;
+          });
+          if(added){tab('all');notify('נוספו '+added+' לקוחות'+(rows.length>added?'. '+(rows.length-added)+' אנשי קשר בלי כתובת דולגו.':'.'))}
+          else pm('באף איש קשר שנבחר אין כתובת שמורה. בחר איש קשר אחד כדי למלא שם וטלפון, והזן כתובת ידנית.');
         }
         return;
-      }catch(e){}
+      }catch(e){
+        if(e&&e.name==='AbortError')return;
+        pm('הבחירה הישירה לא עבדה בדפדפן הזה ('+((e&&e.name)||'שגיאה')+'). נסה ב-Chrome, או בחר קובץ.');
+      }
+    }else{
+      pm('הדפדפן הזה לא תומך בבחירה ישירה מאנשי קשר. נסה ב-Chrome, או בחר קובץ.');
     }
     $('vcf').click();
   };
