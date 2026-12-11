@@ -1,0 +1,536 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>מסלול חלוקת דבש</title>
+<meta name="claude:search" content="כלי בעברית לחלוקת דבש ללקוחות. רשימת לקוחות קבועה, בחירת לקוחות לרשימת המתנה עם תאריך ושעה וימי המתנה, העברה לחלוקה מסודרת לפי נקודת יציאה, ניווט ב-Waze וב-Google Maps, ייצוא לוואטסאפ ושמירה אוטומטית.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: narrow single column. Header + progress, origin bar, three stages as tabs (customers, waiting, delivery), search, cards. */
+:root{
+  --bg:#fbf8f1; --surface:#ffffff; --ink:#2b2418; --muted:#7a6f5c; --line:#e7dfcb;
+  --accent:#b8740a; --accent-ink:#ffffff; --accent-soft:#fbefd0;
+  --waze:#0a8fb8; --wa:#1f9d55; --danger:#b3321f; --done:#a39a86;
+  --font:'Heebo',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#17130c; --surface:#231d12; --ink:#f3ead6; --muted:#a89c82; --line:#3a3121;
+  --accent:#e8a53a; --accent-ink:#1b1305; --accent-soft:#3a2d12;
+  --waze:#4cc3e6; --wa:#4cc57e; --danger:#ff8a75; --done:#7d745f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#17130c; --surface:#231d12; --ink:#f3ead6; --muted:#a89c82; --line:#3a3121;
+  --accent:#e8a53a; --accent-ink:#1b1305; --accent-soft:#3a2d12;
+  --waze:#4cc3e6; --wa:#4cc57e; --danger:#ff8a75; --done:#7d745f; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.45;
+  padding-block:0 32px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px;min-width:0}
+header{padding-top:18px}
+h1{font-size:24px;margin:0;font-weight:800;letter-spacing:-.01em}
+.stats{color:var(--muted);font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+.origin{display:flex;gap:8px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.origin label{font-size:12px;color:var(--muted);white-space:nowrap}
+.origin input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:inherit;outline:none}
+input,textarea{font:inherit;color:var(--ink)}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tab{flex:1;padding:10px 2px;background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{flex:1;min-width:110px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:10px 8px;font-weight:600;font-size:14px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.wa{background:var(--wa);border-color:var(--wa);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.note{background:var(--accent-soft);border-radius:10px;padding:10px 12px;font-size:13px}
+.err{background:var(--surface);border:1px solid var(--danger);color:var(--danger);border-radius:10px;padding:10px 12px;font-size:13px}
+.sec{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em;margin:4px 0 -6px}
+.list{display:flex;flex-direction:column;gap:10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.card.done{opacity:.65}
+.top{display:flex;gap:10px;align-items:flex-start}
+.chk{border-radius:16px;border:2px solid var(--accent);background:transparent;color:var(--accent);flex:none;font-size:13px;font-weight:700;padding:6px 12px;line-height:1.2}
+.card.done .chk{background:var(--accent);color:var(--accent-ink)}
+.info{flex:1;min-width:0}
+.name{font-weight:700;font-size:16px;overflow-wrap:anywhere}
+.chip{display:inline-block;font-size:11px;font-weight:700;background:var(--accent-soft);color:var(--accent);border-radius:10px;padding:1px 8px;margin-right:6px;vertical-align:middle}
+.addr{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.tag{display:inline-block;margin-top:4px;font-size:12px;background:var(--accent-soft);border-radius:6px;padding:2px 8px;overflow-wrap:anywhere}
+.wait{margin-top:4px;font-size:13px;color:var(--muted)}
+.wait.old{color:var(--danger);font-weight:700}
+.row{display:flex;gap:8px;align-items:stretch}
+.waze{flex:3;background:var(--waze);color:#fff;text-decoration:none;text-align:center;border-radius:8px;padding:9px 0;font-weight:700}
+.add{flex:3;background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:10px 0;font-weight:700}
+.add.soft{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:600}
+.ic{flex:1;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:9px 4px;min-width:44px;text-align:center;text-decoration:none;font-size:14px}
+.ic.del{color:var(--danger)}
+.mv{display:flex;flex-direction:column;gap:3px}
+.mv button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:6px;padding:0 10px;font-size:11px;flex:1}
+.mv button:disabled{opacity:.3}
+.empty{text-align:center;color:var(--muted);padding:32px 0}
+form{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:14px}
+form label{font-weight:600;font-size:14px;display:block;margin-bottom:5px}
+form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+.search{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:16px}
+.foot{font-size:12px;color:var(--muted);text-align:center}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700;800&display=swap">
+
+<div class="wrap" dir="rtl" lang="he">
+  <header>
+    <h1>מסלול חלוקת דבש</h1>
+    <div class="stats" id="stats"></div>
+    <div class="bar"><i id="prog"></i></div>
+  </header>
+
+  <div class="origin">
+    <label for="origin">יציאה מהמחסן</label>
+    <input id="origin" type="text" placeholder="כתובת המחסן" autocomplete="street-address">
+  </div>
+  <div class="origin" style="margin-top:-6px">
+    <label for="endpt">סיום ב</label>
+    <input id="endpt" type="text" placeholder="ברירת מחדל: חזרה למחסן. אפשר להזין כתובת, למשל עומר">
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="t-all" aria-selected="true">לקוחות</button>
+    <button class="tab" role="tab" id="t-wait" aria-selected="false">המתנה</button>
+    <button class="tab" role="tab" id="t-route" aria-selected="false">חלוקה</button>
+  </div>
+
+  <div id="searchwrap"><input id="q" class="search" type="search" placeholder="חיפוש לפי שם, עיר, כתובת, טלפון או הערה" aria-label="חיפוש"></div>
+  <div id="msg"></div>
+
+  <section id="v-all">
+    <div class="actions" style="margin-bottom:12px">
+      <button class="btn primary" id="newcust">לקוח חדש</button>
+      <button class="btn" id="addwaitall">הוסף את כולם בתצוגה להמתנה</button>
+    </div>
+    <div id="alist" class="list"></div>
+  </section>
+
+  <section id="v-wait" hidden>
+    <div class="actions" style="margin-bottom:12px">
+      <button class="btn primary" id="todeliv">לחלוקה: העבר וסדר לפי המחסן</button>
+    </div>
+    <div id="wlist" class="list"></div>
+  </section>
+
+  <section id="v-route" hidden>
+    <div class="actions" style="margin-bottom:12px">
+      <button class="btn wa" id="wa">ייצוא לוואטסאפ</button>
+      <button class="btn" id="reorder">סדר מחדש לפי המחסן</button>
+    </div>
+    <div id="legs" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px"></div>
+    <div id="rlist" class="list"></div>
+  </section>
+
+  <section id="v-add" hidden>
+    <form id="form" autocomplete="off">
+      <div>
+        <button type="button" class="btn" id="pick" style="width:100%">ייבוא מקובץ אנשי קשר (vcf)</button>
+        <input id="vcf" type="file" multiple hidden>
+        <div id="pickmsg" class="stats" style="margin-top:6px"></div>
+        <div class="stats" style="margin-top:4px">באנשי קשר: בחר איש קשר, שתף, ושמור כקובץ vcf. אפשר גם להדביק כאן את פרטיו:</div>
+        <input id="paste" type="text" placeholder="הדבק שם, טלפון וכתובת" style="margin-top:6px;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px">
+      </div>
+      <div><label for="f-name">שם הלקוח</label><input id="f-name" type="text" placeholder="ישראל ישראלי"></div>
+      <div><label for="f-addr">כתובת</label><input id="f-addr" type="text" placeholder="הרצל 5, באר שבע"></div>
+      <div><label for="f-phone">טלפון</label><input id="f-phone" type="text" inputmode="tel" placeholder="050-1234567"></div>
+      <div><label for="f-notes">מה הלקוח ביקש (יופיע כתזכורת לפני היציאה)</label><input id="f-notes" type="text" placeholder="2 צנצנות תפרחת, לא מתוק מדי, להשאיר ליד הדלת"></div>
+      <div class="actions">
+        <button type="button" class="btn" id="cancel">ביטול</button>
+        <button type="submit" class="btn primary" id="save">שמור לקוח</button>
+      </div>
+    </form>
+  </section>
+
+  <div class="foot" id="foot"></div>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var DEF='הנפח 291, מושב גילת';
+  var customers=[], originVal='', endVal='', editId=null, query='', curTab='all', prevTab='all';
+  var db=null, col=null, sample=null, useLocal=false;
+  var LS='honey-route-v1';
+  var DAY=864e5;
+
+  /* stages: 'list' (customer list), 'wait' (waiting list), 'route' (delivery run) */
+  function norm(c){
+    var n=Object.assign({},c);
+    if(!n.st)n.st=n.done?'list':(n.today?'route':'wait');
+    if(!n.waitSince&&n.createdAt&&n.st!=='list')n.waitSince=n.createdAt;
+    if(!n.lastDelivered&&n.doneAt)n.lastDelivered=n.doneAt;
+    return n;
+  }
+  function lsRead(){try{var d=JSON.parse(localStorage.getItem(LS)||'{}');customers=(d.c||[]).map(norm);originVal=d.o||'';endVal=d.e||''}catch(e){}}
+  function lsWrite(){try{localStorage.setItem(LS,JSON.stringify({c:customers,o:originVal,e:endVal}))}catch(e){}}
+  function uid(){return Math.random().toString(36).slice(2,10)}
+  function waNum(p){var d=String(p||'').replace(/[^\d+]/g,'');if(!d)return '';if(d.charAt(0)==='+')return d.slice(1);if(d.indexOf('00')===0)return d.slice(2);if(d.charAt(0)==='0')return '972'+d.slice(1);return d}
+  function waze(a){return 'https://waze.com/ul?q='+encodeURIComponent(a)+'&navigate=yes'}
+  function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
+  function getOrigin(){return originVal.trim()||DEF}
+  function getEnd(){return endVal.trim()||getOrigin()}
+  function match(c){if(!query)return true;var h=((c.name||'')+' '+(c.address||'')+' '+(c.phone||'')+' '+(c.notes||'')).toLowerCase();return h.indexOf(query)>-1}
+  function fmtDT(t){return new Date(t).toLocaleString('he-IL',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})}
+  function daysLabel(a,b){var n=Math.floor((b-a)/DAY);return n<=0?'היום':n===1?'יום אחד':n+' ימים'}
+  function sameDay(a,b){var x=new Date(a),y=new Date(b);return x.toDateString()===y.toDateString()}
+  function byOrder(a,b){return (a.order||0)-(b.order||0)}
+  function allList(){return customers.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'he')})}
+  function waitList(){return customers.filter(function(c){return c.st==='wait'}).sort(function(a,b){return (a.waitSince||Infinity)-(b.waitSince||Infinity)})}
+  function routeList(){return customers.filter(function(c){return c.st==='route'}).sort(byOrder)}
+  function doneToday(){return customers.filter(function(c){return c.st==='list'&&c.lastDelivered&&sameDay(c.lastDelivered,Date.now())}).sort(function(a,b){return b.lastDelivered-a.lastDelivered})}
+  function nextOrder(){return customers.reduce(function(m,c){return Math.max(m,c.order||0)},0)+1}
+
+  /* ---------- storage ---------- */
+  function save(c){
+    c=norm(c);
+    if(useLocal){var i=customers.findIndex(function(x){return x.id===c.id});if(i<0)customers.push(c);else customers[i]=c;lsWrite();render();return Promise.resolve()}
+    var d=Object.assign({},c);delete d.id;
+    return col.doc(c.id).set(d).catch(function(){showErr('השמירה נכשלה, נסה שוב')});
+  }
+  function remove(id){
+    if(useLocal){customers=customers.filter(function(x){return x.id!==id});lsWrite();render();return}
+    col.doc(id).delete().catch(function(){showErr('המחיקה נכשלה')});
+  }
+  function saveEnd(v){
+    endVal=v;render();
+    if(useLocal){lsWrite();return}
+    db.doc('settings/end').set({value:v}).catch(function(){});
+  }
+  function saveOrigin(v){
+    originVal=v;render();
+    if(useLocal){lsWrite();return}
+    db.doc('settings/origin').set({value:v}).catch(function(){});
+  }
+  function patch(c,p){return save(Object.assign({},c,p))}
+
+  /* ---------- messages ---------- */
+  function showErr(t){var m=$('msg');m.textContent='';if(t)m.appendChild(el('div','err',t))}
+  var nt;
+  function notify(t,undo){
+    var m=$('msg');m.textContent='';
+    var n=el('div','note');n.style.cssText='display:flex;gap:8px;align-items:center';
+    var s=el('span',null,t);s.style.flex='1';n.appendChild(s);
+    if(undo){var b=el('button','ic','ביטול');b.style.cssText='flex:none;padding:4px 12px';b.onclick=function(){undo();m.textContent=''};n.appendChild(b)}
+    m.appendChild(n);clearTimeout(nt);nt=setTimeout(function(){m.textContent=''},9000);
+  }
+
+  /* ---------- actions ---------- */
+  function toWait(c){patch(c,{st:'wait',waitSince:Date.now()});notify(c.name+' נוסף לרשימת ההמתנה',function(){save(c)})}
+  function fromWait(c){patch(c,{st:'list',waitSince:null});notify(c.name+' הוסר מרשימת ההמתנה',function(){save(c)})}
+  function delivered(c){
+    patch(c,{st:'list',lastDelivered:Date.now(),lastWaitMs:c.waitSince?Date.now()-c.waitSince:null,waitSince:null});
+    notify(c.name+' סומן כנמסר'+(c.waitSince?' · חיכה '+daysLabel(c.waitSince,Date.now()):''),function(){save(c)});
+  }
+
+  /* ---------- cards ---------- */
+  function twoStepDelete(btn,c){
+    btn.onclick=function(){
+      if(btn.dataset.sure){remove(c.id)}
+      else{btn.dataset.sure='1';btn.textContent='בטוח?';setTimeout(function(){delete btn.dataset.sure;btn.textContent='מחיקה'},2500)}
+    };
+  }
+  var CHIP={wait:'בהמתנה',route:'בחלוקה'};
+  function card(c,mode,list){
+    var k=el('div','card'+(mode==='done'?' done':''));
+    var top=el('div','top');
+    var info=el('div','info');
+    var nm=el('div','name',c.name);
+    if(mode==='all'&&CHIP[c.st])nm.appendChild(el('span','chip',CHIP[c.st]));
+    info.appendChild(nm);
+    info.appendChild(el('div','addr',c.address));
+    if(c.notes)info.appendChild(el('span','tag',c.notes));
+    if((c.st==='wait'||c.st==='route')&&c.waitSince){
+      info.appendChild(el('div','wait'+((Date.now()-c.waitSince>=7*DAY)?' old':''),'ממתין מאז '+fmtDT(c.waitSince)+' · '+daysLabel(c.waitSince,Date.now())));
+    }else if(c.st==='list'&&c.lastDelivered){
+      info.appendChild(el('div','wait','נמסר לאחרונה '+fmtDT(c.lastDelivered)+(c.lastWaitMs!=null?' · חיכה '+daysLabel(0,c.lastWaitMs):'')));
+    }
+    if(mode==='route'){
+      var chk=el('button','chk','סמן נמסר');chk.onclick=function(){delivered(c)};top.appendChild(chk);
+    }
+    top.appendChild(info);
+    k.appendChild(top);
+
+    if(c.phone){
+      var pr=el('div','row');
+      var num=el('div','addr',c.phone);num.style.flex='2';num.style.alignSelf='center';num.style.userSelect='all';
+      var tl=el('a','ic','התקשר');tl.href='tel:'+c.phone.replace(/[^\d+]/g,'');
+      var wl=el('a','ic','וואטסאפ');wl.href='https://wa.me/'+waNum(c.phone);wl.target='_blank';wl.rel='noopener noreferrer';wl.style.color='var(--wa)';
+      pr.appendChild(num);pr.appendChild(tl);pr.appendChild(wl);k.appendChild(pr);
+    }
+
+    var row=el('div','row');
+    var ed=el('button','ic','עריכה');ed.onclick=function(){startEdit(c)};
+    if(mode==='all'){
+      if(c.st==='list'){var a1=el('button','add','הוסף לרשימת המתנה');a1.onclick=function(){toWait(c)};row.appendChild(a1)}
+      else if(c.st==='wait'){var a2=el('button','add soft','הסר מההמתנה');a2.onclick=function(){fromWait(c)};row.appendChild(a2)}
+      else{var a3=el('button','add soft','הסר מהחלוקה');a3.onclick=function(){patch(c,{st:'list'});notify(c.name+' הוסר מהחלוקה',function(){save(c)})};row.appendChild(a3)}
+      var dl=el('button','ic del','מחיקה');twoStepDelete(dl,c);
+      row.appendChild(ed);row.appendChild(dl);
+    }else if(mode==='wait'){
+      var a4=el('button','add soft','הסר מההמתנה');a4.onclick=function(){fromWait(c)};
+      row.appendChild(a4);row.appendChild(ed);
+    }else if(mode==='route'){
+      var w2=el('a','waze','ניווט ב-Waze');w2.href=waze(c.address);w2.target='_blank';w2.rel='noopener noreferrer';
+      var out=el('button','ic','להמתנה');out.onclick=function(){patch(c,{st:'wait'});notify(c.name+' חזר לרשימת ההמתנה',function(){save(c)})};
+      row.appendChild(w2);row.appendChild(ed);row.appendChild(out);
+      var idx=list.indexOf(c);
+      var mv=el('div','mv');
+      var up=el('button',null,'▲');up.disabled=idx===0;up.setAttribute('aria-label','הזז למעלה');up.onclick=function(){swap(list,idx,idx-1)};
+      var dn=el('button',null,'▼');dn.disabled=idx===list.length-1;dn.setAttribute('aria-label','הזז למטה');dn.onclick=function(){swap(list,idx,idx+1)};
+      mv.appendChild(up);mv.appendChild(dn);row.appendChild(mv);
+    }else{
+      var back=el('button','add soft','החזר לחלוקה');
+      back.onclick=function(){patch(c,{st:'route',lastDelivered:null,lastWaitMs:null,waitSince:c.waitSince||Date.now()});notify(c.name+' הוחזר לחלוקה',function(){save(c)})};
+      row.appendChild(back);
+    }
+    k.appendChild(row);
+    return k;
+  }
+  function swap(list,i,j){
+    if(j<0||j>=list.length)return;
+    var a=list[i],b=list[j],oa=a.order||0,ob=b.order||0;
+    if(oa===ob)ob=oa+0.5;
+    patch(a,{order:ob});patch(b,{order:oa});
+  }
+  function emptyBox(l1,l2){var e=el('div','empty');e.appendChild(el('div',null,l1));if(l2)e.appendChild(el('div',null,l2));return e}
+
+  /* ---------- render ---------- */
+  function render(){
+    var al=allList(), wl=waitList(), rl=routeList(), dt=doneToday();
+    $('stats').textContent=al.length+' לקוחות · '+wl.length+' בהמתנה · '+rl.length+' בחלוקה';
+    var tot=rl.length+dt.length;
+    $('prog').style.width=(tot?dt.length/tot*100:0)+'%';
+    $('t-all').textContent='לקוחות ('+al.length+')';
+    $('t-wait').textContent='המתנה ('+wl.length+')';
+    $('t-route').textContent='חלוקה ('+rl.length+')';
+
+    /* customers */
+    var A=$('alist');A.textContent='';
+    var av=al.filter(match);
+    $('addwaitall').disabled=!av.some(function(c){return c.st==='list'});
+    if(!al.length)A.appendChild(emptyBox('אין לקוחות עדיין','לחץ "לקוח חדש" כדי להוסיף'));
+    else if(!av.length)A.appendChild(emptyBox('לא נמצאו לקוחות'));
+    else av.forEach(function(c){A.appendChild(card(c,'all'))});
+
+    /* waiting */
+    var W=$('wlist');W.textContent='';
+    var wv=wl.filter(match);
+    $('todeliv').disabled=!wv.length;
+    $('todeliv').textContent=wv.length?'לחלוקה ('+wv.length+'): העבר וסדר לפי המחסן':'לחלוקה: העבר וסדר לפי המחסן';
+    if(!wl.length)W.appendChild(emptyBox('רשימת ההמתנה ריקה','בלשונית "לקוחות" לחץ "הוסף לרשימת המתנה" ליד הלקוחות שרוצים שתגיע'));
+    else if(!wv.length)W.appendChild(emptyBox('לא נמצאו לקוחות'));
+    else{
+      W.appendChild(el('div','sec','הממתינים הכי הרבה למעלה ('+wv.length+(query?' מתוך '+wl.length:'')+')'));
+      wv.forEach(function(c){W.appendChild(card(c,'wait'))});
+    }
+
+    /* delivery */
+    $('reorder').disabled=rl.length<2||!sample;
+    $('wa').disabled=!rl.length;
+    var lg=$('legs');lg.textContent='';
+    var pts=rl.map(function(x){return x.address});if(rl.length)pts.push(getEnd());
+    for(var s=0;s<pts.length;s+=10){
+      var ch=pts.slice(s,s+10),dest=ch[ch.length-1];
+      var wp=ch.slice(0,-1).join('|');
+      var org=s===0?getOrigin():pts[s-1];
+      var u='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(dest)+(wp?'&waypoints='+encodeURIComponent(wp):'')+'&origin='+encodeURIComponent(org);
+      var a=el('a','btn',pts.length>10?'Google Maps: חלק '+(Math.floor(s/10)+1)+' מתוך '+Math.ceil(pts.length/10):'כל החלוקה ב-Google Maps ('+rl.length+' עצירות, סיום ב'+(endVal.trim()?' '+endVal.trim():'מחסן')+')');
+      a.href=u;a.target='_blank';a.rel='noopener noreferrer';
+      a.style.cssText='display:block;text-align:center;text-decoration:none;background:var(--waze);border-color:var(--waze);color:#fff';
+      lg.appendChild(a);
+    }
+    var wn=rl.filter(function(c){return c.notes});
+    if(wn.length){
+      var rb=el('div','note');var t=el('div',null,'לפני שיוצאים מהמכוורת:');t.style.fontWeight='700';rb.appendChild(t);
+      wn.forEach(function(c){rb.appendChild(el('div',null,c.name+': '+c.notes))});
+      lg.appendChild(rb);
+    }
+    var R=$('rlist');R.textContent='';
+    var rv=rl.filter(match), dv=dt.filter(match);
+    if(!rl.length)R.appendChild(emptyBox('אין לקוחות בחלוקה','ברשימת ההמתנה לחץ "לחלוקה" כדי להעביר לכאן'));
+    else if(!rv.length)R.appendChild(emptyBox('לא נמצאו לקוחות בחלוקה'));
+    else rv.forEach(function(c){R.appendChild(card(c,'route',rl))});
+    if(dv.length){R.appendChild(el('div','sec','נמסרו היום ('+dv.length+')'));dv.forEach(function(c){R.appendChild(card(c,'done'))})}
+  }
+
+  /* ---------- tabs ---------- */
+  function tab(which){
+    if(which!=='add')prevTab=which;
+    curTab=which;
+    ['all','wait','route','add'].forEach(function(n){
+      $('v-'+n).hidden=n!==which;
+      var b=$('t-'+n);if(b)b.setAttribute('aria-selected',String(n===which));
+    });
+    $('searchwrap').hidden=which==='add';
+  }
+  $('t-all').onclick=function(){tab('all')};
+  $('t-wait').onclick=function(){tab('wait')};
+  $('t-route').onclick=function(){tab('route')};
+  $('q').oninput=function(e){query=e.target.value.trim().toLowerCase();render()};
+  $('addwaitall').onclick=function(){
+    var items=allList().filter(function(c){return c.st==='list'&&match(c)});
+    var now=Date.now();
+    items.forEach(function(c){patch(c,{st:'wait',waitSince:now})});
+    notify(items.length+' לקוחות נוספו לרשימת ההמתנה');
+  };
+
+  /* ---------- order by proximity (Claude estimate) ---------- */
+  async function proximity(items){
+    var prompt='You plan a driving delivery run in Israel. The van leaves from the warehouse at: "'+getOrigin()+'" (Moshav Gilat, northern Negev). After the last stop it must end at: "'+getEnd()+'".\nStops:\n'+
+      items.map(function(c,i){return i+': '+c.address}).join('\n')+
+      '\nReturn the visiting order that minimizes total driving distance and time, starting from the warehouse, visiting every stop once, and then driving to the end point. Count the final leg to the end point in the total, so the stops nearest the end point come last. Group stops in the same town together and use real geography and main roads. Answer with JSON only: {"order":[indexes of all stops, each once],"why":"one short Hebrew sentence"}';
+    var r=await sample.json(prompt);
+    var ord=r&&r.order;
+    var ok=Array.isArray(ord)&&ord.length===items.length&&new Set(ord).size===items.length&&ord.every(function(i){return Number.isInteger(i)&&i>=0&&i<items.length});
+    if(!ok)throw new Error('bad');
+    return {order:ord,why:r.why||''};
+  }
+  $('todeliv').onclick=async function(){
+    var items=waitList().filter(match);
+    if(!items.length)return;
+    var btn=$('todeliv');btn.disabled=true;btn.textContent='מסדר...';showErr('');
+    var base=nextOrder(), seq=items.map(function(_,i){return i}), why='', failed=false;
+    if(items.length>1&&sample){
+      try{var r=await proximity(items);seq=r.order;why=r.why}catch(e){failed=true}
+    }else if(items.length>1){failed=true}
+    seq.forEach(function(idx,k){patch(items[idx],{st:'route',order:base+k})});
+    tab('route');
+    if(items.length<2)notify(items.length+' לקוח עבר לחלוקה');
+    else if(failed)notify('הלקוחות עברו לחלוקה לפי זמן ההמתנה. הסידור לפי המחסן לא הצליח, אפשר ללחוץ "סדר מחדש לפי המחסן".');
+    else notify((why||'הלקוחות עברו לחלוקה וסודרו לפי המחסן.')+' הסדר הוא הערכה לפי הכתובות. כדאי לבדוק ב-Google Maps.');
+  };
+  $('reorder').onclick=async function(){
+    if(!sample)return;
+    var p=routeList();if(p.length<2)return;
+    var btn=$('reorder');btn.disabled=true;btn.textContent='מסדר...';showErr('');
+    try{
+      var r=await proximity(p);
+      var base=nextOrder();
+      await Promise.all(r.order.map(function(i,k){return patch(p[i],{order:base+k})}));
+      notify((r.why||'החלוקה סודרה.')+' זו הערכה לפי הכתובות, לא חישוב כבישים אמיתי.');
+    }catch(e){showErr(e&&e.code==='not_granted'?'לא ניתנה הרשאה לסידור':'הסידור נכשל, נסה שוב')}
+    btn.textContent='סדר מחדש לפי המחסן';render();
+  };
+
+  /* ---------- form ---------- */
+  function pm(t){$('pickmsg').textContent=t}
+  function resetForm(){editId=null;['f-name','f-addr','f-notes','f-phone','paste'].forEach(function(i){$(i).value=''});pm('');$('save').textContent='שמור לקוח'}
+  function startEdit(c){editId=c.id;$('f-name').value=c.name;$('f-addr').value=c.address;$('f-notes').value=c.notes||'';$('f-phone').value=c.phone||'';$('save').textContent='שמור שינויים';tab('add')}
+  $('newcust').onclick=function(){resetForm();tab('add')};
+  $('cancel').onclick=function(){resetForm();tab(prevTab)};
+  $('form').onsubmit=function(ev){
+    ev.preventDefault();
+    var n=$('f-name').value.trim(),a=$('f-addr').value.trim();
+    if(!n||!a){pm('חובה למלא שם וכתובת');return}
+    var base=editId?customers.find(function(x){return x.id===editId}):null;
+    var c=Object.assign({},base||{id:uid(),st:'list',order:nextOrder(),createdAt:Date.now()},
+      {name:n,address:a,notes:$('f-notes').value.trim(),phone:$('f-phone').value.trim()});
+    save(c);resetForm();tab(prevTab);
+    notify(base?'השינויים נשמרו':n+' נוסף לרשימת הלקוחות');
+  };
+  var ot;$('origin').oninput=function(e){clearTimeout(ot);var v=e.target.value;ot=setTimeout(function(){saveOrigin(v)},500)};
+  var oe;$('endpt').oninput=function(e){clearTimeout(oe);var v=e.target.value;oe=setTimeout(function(){saveEnd(v)},500)};
+
+  /* ---------- contacts ---------- */
+  function parseVcf(txt){
+    var out=[];
+    txt.replace(/\r?\n[ \t]/g,'').split(/BEGIN:VCARD/i).slice(1).forEach(function(b){
+      var fn=(b.match(/^FN[^:\r\n]*:(.*)$/im)||[])[1]||'';
+      var am=b.match(/^(?:item\d+\.)?ADR[^:\r\n]*:(.*)$/im);
+      var addr='';
+      if(am){var p=am[1].split(';');addr=[p[2],p[3]].map(function(s){return (s||'').trim()}).filter(Boolean).join(', ')}
+      var tm=b.match(/^(?:item\d+\.)?TEL[^:\r\n]*:(.*)$/im);
+      if(fn.trim())out.push({name:fn.trim(),address:addr,phone:tm?tm[1].trim():''});
+    });
+    return out;
+  }
+  $('vcf').onchange=function(ev){
+    var files=Array.prototype.slice.call(ev.target.files||[]);
+    if(!files.length)return;
+    Promise.all(files.map(function(f){return f.text()})).then(function(ts){
+      var list=[].concat.apply([],ts.map(parseVcf));
+      var withAddr=list.filter(function(x){return x.address});
+      var o=nextOrder();
+      withAddr.forEach(function(x,i){save({id:uid(),name:x.name,address:x.address,phone:x.phone||'',createdAt:Date.now(),notes:'',st:'list',order:o+i})});
+      var skipped=list.length-withAddr.length;
+      if(withAddr.length){tab('all');notify('נוספו '+withAddr.length+' לקוחות לרשימת הלקוחות'+(skipped?'. '+skipped+' אנשי קשר בלי כתובת דולגו.':'.'))}
+      else pm('באף איש קשר אין כתובת. אפשר להוסיף ידנית.');
+    }).catch(function(){pm('לא הצלחתי לקרוא את הקובץ')});
+    ev.target.value='';
+  };
+  $('paste').oninput=function(e){
+    var t=e.target.value;if(!t.trim())return;
+    if(/BEGIN:VCARD/i.test(t)){var vl=parseVcf(t);if(vl[0]){$('f-name').value=vl[0].name;$('f-addr').value=vl[0].address;$('f-phone').value=vl[0].phone||'';pm('מילאתי את השדות מהכרטיס');return}}
+    var ph=t.match(/\+?\d[\d\s\-]{7,}\d/);
+    var rest=t.replace(ph?ph[0]:'','').split(/[\n,;]+/).map(function(s){return s.trim()}).filter(Boolean);
+    if(ph)$('f-phone').value=ph[0].trim();
+    if(rest.length){$('f-name').value=rest[0];$('f-addr').value=rest.slice(1).join(', ')}
+    pm('מילאתי את השדות, בדוק ותקן לפי הצורך');
+  };
+  $('pick').onclick=async function(){
+    pm('');
+    if(navigator.contacts&&navigator.contacts.select){
+      try{
+        var r=await navigator.contacts.select(['name','address','tel'],{multiple:false});
+        if(r&&r[0]){
+          var c=r[0],a=(c.address&&c.address[0])||{};
+          $('f-name').value=(c.name&&c.name[0])||'';
+          $('f-phone').value=(c.tel&&c.tel[0])||'';
+          $('f-addr').value=[(a.addressLine||[]).join(' '),a.city].filter(Boolean).join(', ');
+          if(!$('f-addr').value)pm('לאיש הקשר אין כתובת, הזן אותה ידנית');
+        }
+        return;
+      }catch(e){}
+    }
+    $('vcf').click();
+  };
+
+  /* ---------- WhatsApp ---------- */
+  $('wa').onclick=function(){
+    var p=routeList();if(!p.length)return;
+    var m='*חלוקת דבש*\nיציאה מ: '+getOrigin()+'\nסיום ב: '+getEnd()+'\n'+p.length+' לקוחות\n──────────\n';
+    p.forEach(function(c,i){
+      m+='\n*'+(i+1)+'. '+c.name+'*\n'+c.address+'\n';
+      if(c.phone)m+='טלפון: '+c.phone+'\n';
+      if(c.notes)m+='ביקש: '+c.notes+'\n';
+      m+='Waze: '+waze(c.address)+'\n';
+    });
+    window.open('https://wa.me/?text='+encodeURIComponent(m),'_blank');
+  };
+
+  /* ---------- boot ---------- */
+  function setOriginInput(v){if(document.activeElement!==$('origin'))$('origin').value=v}
+  async function boot(){
+    tab('all');render();
+    try{sample=await claude.use('sample')}catch(e){sample=null}
+    try{db=await claude.use('db')}catch(e){db=null}
+    if(!db){
+      useLocal=true;lsRead();
+      if(!originVal){originVal=DEF;lsWrite()}
+      setOriginInput(originVal);$('endpt').value=endVal;$('foot').textContent='הנתונים נשמרים במכשיר הזה בלבד';render();return;
+    }
+    col=db.collection('customers');
+    col.onSnapshot(function(snap){
+      customers=snap.docs.map(function(d){return norm(Object.assign({id:d.id},d.data()))});
+      render();
+    },function(){showErr('לא ניתן לטעון את הרשימה')});
+    db.doc('settings/origin').onSnapshot(function(s){
+      var v=(s.exists&&s.data()&&s.data().value)||'';
+      if(!v&&!(s.metadata&&s.metadata.fromCache)){v=DEF;saveOrigin(DEF)}
+      originVal=v;setOriginInput(v);render();
+    });
+    db.doc('settings/end').onSnapshot(function(s){
+      var v=(s.exists&&s.data()&&s.data().value)||'';
+      endVal=v;if(document.activeElement!==$('endpt'))$('endpt').value=v;render();
+    });
+    $('foot').textContent='הרשימה נשמרת אוטומטית';
+  }
+  boot();
+})();
+</script>
+
+</body></html>
