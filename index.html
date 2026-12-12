@@ -415,8 +415,21 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     cache=geoRead();cache[k]=pt;cache['n:'+k]=String(j[0].display_name||'').split(',').slice(0,3).join(',').trim();geoWrite(cache);
     return pt;
   }
+  async function fixAddress(addr){
+    var sp=splitAddr(addr);
+    if(sp.street.length<2)return null;
+    var all=await Promise.all(variants(sp.street).map(function(q){return fromGov(q).catch(function(){return []})}));
+    var names={};
+    all.forEach(function(a){a.forEach(function(x){if(!sp.city||x.city.indexOf(sp.city)===0)names[x.street+'|'+x.city]=x})});
+    var keys=Object.keys(names);
+    var uniq={};keys.forEach(function(k){uniq[names[k].street]=names[k].city});
+    var st=Object.keys(uniq);
+    if(st.length!==1)return null;
+    return st[0]+(sp.num?' '+sp.num:'')+', '+(sp.city||uniq[st[0]]);
+  }
+  var fixed=[];
   async function roadOrder(items,progress){
-    var org=getOrigin(),end=getEnd(),round=end===org,pts=[],i=0,fresh=0;
+    var org=getOrigin(),end=getEnd(),round=end===org,pts=[],i=0,fresh=0,idxMap=[],missing=[];
     var addrs=[org].concat(items.map(function(c){return c.address}));
     var own=[null].concat(items.map(function(c){return c.geo&&c.geoFor===String(c.address).trim()?c.geo:null}));
     if(!round)addrs.push(end);
@@ -427,14 +440,23 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
       var isEnd=i===0||(!round&&i===addrs.length-1),pt;
       try{pt=own[i]||await geocode(addrs[i],fresh===0||had)}catch(er){
         var town=addrs[i].split(',').slice(1).join(',').trim();
+        var fx=(!isEnd&&er.message==='notfound')?await fixAddress(addrs[i]).catch(function(){return null}):null;
+        if(fx&&fx!==addrs[i]){
+          pt=await geocode(fx,false);
+          var cu=items[i-1];fixed.push(cu.address+' ← '+fx);
+          patch(cu,{address:fx,geo:pt,geoFor:fx,gname:geoRead()['n:'+fx]||''});
+          items[i-1]=Object.assign({},cu,{address:fx,geo:pt,geoFor:fx});
+        }else
         if(isEnd&&er.message==='notfound'&&town){
           try{pt=await geocode(town,false)}catch(e2){
             var bare=town.replace(/^(מושב|קיבוץ|קבוץ|כפר|מושבה|יישוב|ישוב)\s+/,'');
             if(e2.message==='notfound'&&bare&&bare!==town){pt=await geocode(bare,false)}else throw e2;
           }
-        }else throw er;
+        }else if(!isEnd&&er.message==='notfound'){missing.push(i-1);continue}
+        else throw er;
       }
       pts.push(pt);
+      if(!isEnd)idxMap.push(i-1);
       if(!had)fresh++;
     }
     var url='https://router.project-osrm.org/trip/v1/driving/'+pts.map(function(p){return p[0]+','+p[1]}).join(';')+
@@ -443,9 +465,10 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     var j=await r.json();
     if(j.code!=='Ok'||!j.trips||!j.trips[0])throw new Error('osrm');
     var pos=j.waypoints.map(function(w){return w.waypoint_index});
-    var idx=items.map(function(_,n){return n}).sort(function(a,b){return pos[a+1]-pos[b+1]});
+    var pk={};idxMap.forEach(function(n,k){pk[n]=pos[k+1]});
+    var idx=idxMap.slice().sort(function(a,b){return pk[a]-pk[b]}).concat(missing);
     var km=Math.round(j.trips[0].distance/100)/10,min=Math.round(j.trips[0].duration/60);
-    return {order:idx,real:true,why:'סודר לפי כבישים אמיתיים: כ-'+km+' ק"מ, בערך '+min+' דקות נסיעה.'};
+    return {order:idx,real:true,why:(fixed.length?'תיקנתי כתובות: '+fixed.splice(0).join(' ; ')+'. ':'')+(missing.length?'לא מצאתי במפה את: '+missing.map(function(n){return items[n].name+' ('+items[n].address+')'}).join(' ; ')+'. שמתי אותם בסוף החלוקה, כדאי לתקן את הכתובת. ':'')+'סודר לפי כבישים אמיתיים: כ-'+km+' ק"מ, בערך '+min+' דקות נסיעה.'};
   }
   function geoMsg(e){
     if(e&&e.message==='notfound')return 'לא מצאתי במפה את הכתובת "'+e.addr+'". תקן אותה ונסה שוב.';
