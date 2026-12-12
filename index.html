@@ -410,9 +410,20 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
       await wait(1100);
       r=await fetch(base);if(!r.ok)throw new Error('geo');j=await r.json();
     }
+    var approx='';
+    if(!j.length){
+      var nonum=k.replace(/\s+\d+\s?[א-ת]?(?=\s*(,|$))/,'');
+      if(nonum!==k&&nonum.length>2){
+        await wait(1100);
+        var b2='https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&accept-language=he&q='+encodeURIComponent(nonum);
+        r=await fetch(b2+'&viewbox=34.5,31.6,35.3,30.9&bounded=1');if(r.ok)j=await r.json();
+        if(!j.length){await wait(1100);r=await fetch(b2);if(r.ok)j=await r.json()}
+        if(j.length)approx=' (בערך, לפי הרחוב)';
+      }
+    }
     if(!j.length){var e=new Error('notfound');e.addr=k;throw e}
     var pt=[parseFloat(j[0].lon),parseFloat(j[0].lat)];
-    cache=geoRead();cache[k]=pt;cache['n:'+k]=String(j[0].display_name||'').split(',').slice(0,3).join(',').trim();geoWrite(cache);
+    cache=geoRead();cache[k]=pt;cache['n:'+k]=String(j[0].display_name||'').split(',').slice(0,3).join(',').trim()+approx;geoWrite(cache);
     return pt;
   }
   async function fixAddress(addr){
