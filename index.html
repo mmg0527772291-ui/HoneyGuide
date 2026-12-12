@@ -427,7 +427,12 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
       var isEnd=i===0||(!round&&i===addrs.length-1),pt;
       try{pt=own[i]||await geocode(addrs[i],fresh===0||had)}catch(er){
         var town=addrs[i].split(',').slice(1).join(',').trim();
-        if(isEnd&&er.message==='notfound'&&town){pt=await geocode(town,false)}else throw er;
+        if(isEnd&&er.message==='notfound'&&town){
+          try{pt=await geocode(town,false)}catch(e2){
+            var bare=town.replace(/^(מושב|קיבוץ|קבוץ|כפר|מושבה|יישוב|ישוב)\s+/,'');
+            if(e2.message==='notfound'&&bare&&bare!==town){pt=await geocode(bare,false)}else throw e2;
+          }
+        }else throw er;
       }
       pts.push(pt);
       if(!had)fresh++;
