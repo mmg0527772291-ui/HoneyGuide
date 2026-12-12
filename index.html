@@ -333,6 +333,13 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     $('reorder').disabled=rl.length<2||!sample;
     $('wa').disabled=!rl.length;
     var lg=$('legs');lg.textContent='';
+    if(rl.length){
+      var nx=el('a','btn','ניווט ב-Waze לעצירה הבאה: '+rl[0].name);
+      nx.href=waze(rl[0].address);nx.target='_blank';nx.rel='noopener noreferrer';
+      nx.style.cssText='display:block;text-align:center;text-decoration:none;background:var(--accent);border-color:var(--accent);color:var(--accent-ink)';
+      lg.appendChild(nx);
+      if(rl.length>1)lg.appendChild(el('div','stats','Waze מנווט ליעד אחד בכל פעם. אחרי שמסמנים "נמסר", הכפתור עובר לעצירה הבאה. לכל המסלול יחד לחץ על הכפתור של Google Maps.'));
+    }
     var pts=rl.map(function(x){return x.address});if(rl.length)pts.push(getEnd());
     for(var s=0;s<pts.length;s+=10){
       var ch=pts.slice(s,s+10),dest=ch[ch.length-1];
