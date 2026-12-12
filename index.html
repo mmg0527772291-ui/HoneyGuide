@@ -726,7 +726,15 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
 
   /* ---------- cloud backup (Firebase, optional) ---------- */
   /* Paste the Firebase web config object here to turn cloud backup on. */
-  var FBCFG=null;
+  var FBCFG={
+    apiKey:"AIzaSyA7t1JkHipKh8QQcOTt-P_I_Pv3vczxitE",
+    authDomain:"honey-route.firebaseapp.com",
+    databaseURL:"https://honey-route-default-rtdb.firebaseio.com",
+    projectId:"honey-route",
+    storageBucket:"honey-route.firebasestorage.app",
+    messagingSenderId:"201710757087",
+    appId:"1:201710757087:web:a7271f293f314095d3f56a"
+  };
   var FBV='10.12.2',cloudRef=null,cloudUser=null,cloudTimer=0,cloudOn=false;
   function cloudMsg(t,btn){
     var b=$('cloud');b.style.display='block';b.textContent=t+' ';
