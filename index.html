@@ -248,7 +248,7 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     if(mode==='all'&&CHIP[c.st])nm.appendChild(el('span','chip',CHIP[c.st]));
     info.appendChild(nm);
     info.appendChild(el('div','addr',c.address));
-    if(c.st==='route'){var gn=geoRead()['n:'+String(c.address).trim()];if(gn)info.appendChild(el('div','stats','במפה: '+gn))}
+    if(c.st==='route'){var gn=c.gname||geoRead()['n:'+String(c.address).trim()];if(gn)info.appendChild(el('div','stats','במפה: '+gn))}
     if(c.notes)info.appendChild(el('span','tag',c.notes));
     if((c.st==='wait'||c.st==='route')&&c.waitSince){
       info.appendChild(el('div','wait'+((Date.now()-c.waitSince>=7*DAY)?' old':''),'ממתין מאז '+fmtDT(c.waitSince)+' · '+daysLabel(c.waitSince,Date.now())));
@@ -346,10 +346,12 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
       lg.appendChild(nx);
       if(rl.length>1)lg.appendChild(el('div','stats','Waze מנווט ליעד אחד בכל פעם. אחרי שמסמנים "נמסר", הכפתור עובר לעצירה הבאה. לכל המסלול יחד לחץ על הכפתור של Google Maps.'));
     }
-    var pts=rl.map(function(x){return x.address});if(rl.length)pts.push(getEnd());
+    var gc=geoRead();
+    function xy(a,own){var q=own||gc[String(a).trim()];return q?q[1]+','+q[0]:a}
+    var pts=rl.map(function(x){return xy(x.address,x.geo&&x.geoFor===String(x.address).trim()?x.geo:null)});if(rl.length)pts.push(xy(getEnd()));
     for(var s=0;s<pts.length;s+=9){
       var ch=pts.slice(s,s+9);
-      var org=s===0?getOrigin():pts[s-1];
+      var org=s===0?xy(getOrigin()):pts[s-1];
       var u='https://www.google.com/maps/dir/'+[org].concat(ch).map(encodeURIComponent).join('/');
       var a=el('a','btn',pts.length>9?'Google Maps: חלק '+(Math.floor(s/9)+1)+' מתוך '+Math.ceil(pts.length/9):'כל החלוקה ב-Google Maps ('+rl.length+' עצירות, סיום ב'+(endVal.trim()?' '+endVal.trim():'מחסן')+')');
       a.href=u;a.target='_blank';a.rel='noopener noreferrer';
@@ -416,13 +418,14 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
   async function roadOrder(items,progress){
     var org=getOrigin(),end=getEnd(),round=end===org,pts=[],i=0,fresh=0;
     var addrs=[org].concat(items.map(function(c){return c.address}));
+    var own=[null].concat(items.map(function(c){return c.geo&&c.geoFor===String(c.address).trim()?c.geo:null}));
     if(!round)addrs.push(end);
     var cache=geoRead();
     for(i=0;i<addrs.length;i++){
-      var had=!!cache[addrs[i].trim()];
+      var had=!!own[i]||!!cache[addrs[i].trim()];
       if(progress)progress(i+1,addrs.length);
       var isEnd=i===0||(!round&&i===addrs.length-1),pt;
-      try{pt=await geocode(addrs[i],fresh===0||had)}catch(er){
+      try{pt=own[i]||await geocode(addrs[i],fresh===0||had)}catch(er){
         var town=addrs[i].split(',').slice(1).join(',').trim();
         if(isEnd&&er.message==='notfound'&&town){pt=await geocode(town,false)}else throw er;
       }
@@ -572,15 +575,22 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
   function startEdit(c){editId=c.id;$('f-name').value=c.name;$('f-addr').value=c.address;$('f-notes').value=c.notes||'';$('f-phone').value=c.phone||'';$('save').textContent='שמור שינויים';tab('add')}
   $('newcust').onclick=function(){resetForm();tab('add')};
   $('cancel').onclick=function(){resetForm();tab(prevTab)};
-  $('form').onsubmit=function(ev){
+  $('form').onsubmit=async function(ev){
     ev.preventDefault();
     var n=$('f-name').value.trim(),a=$('f-addr').value.trim();
     if(!n||!a){pm('חובה למלא שם וכתובת');return}
     var base=editId?customers.find(function(x){return x.id===editId}):null;
     var c=Object.assign({},base||{id:uid(),st:'list',order:nextOrder(),createdAt:Date.now()},
       {name:n,address:a,notes:$('f-notes').value.trim(),phone:$('f-phone').value.trim()});
+    var gmsg='';
+    if(!(c.geo&&c.geoFor===a)){
+      var sb=$('save');sb.disabled=true;sb.textContent='מאתר את הכתובת במפה...';
+      try{c.geo=await geocode(a,true);c.geoFor=a;c.gname=geoRead()['n:'+a]||'';gmsg=' אותר במפה: '+c.gname}
+      catch(er){delete c.geo;delete c.geoFor;delete c.gname;gmsg=' אזהרה: '+(er&&er.message==='notfound'?'לא מצאתי את הכתובת במפה. כדאי לתקן אותה':'לא הצלחתי לאתר את הכתובת במפה כרגע')}
+      sb.disabled=false;sb.textContent=editId?'שמור שינויים':'שמור לקוח';
+    }
     save(c);resetForm();tab(prevTab);
-    notify(base?'השינויים נשמרו':n+' נוסף לרשימת הלקוחות');
+    notify((base?'השינויים נשמרו.':n+' נוסף לרשימת הלקוחות.')+gmsg);
   };
   var ot;$('origin').oninput=function(e){clearTimeout(ot);var v=e.target.value;ot=setTimeout(function(){saveOrigin(v)},500)};
   var oe;$('endpt').oninput=function(e){clearTimeout(oe);var v=e.target.value;oe=setTimeout(function(){saveEnd(v)},500)};
