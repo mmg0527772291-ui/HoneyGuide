@@ -248,6 +248,7 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     if(mode==='all'&&CHIP[c.st])nm.appendChild(el('span','chip',CHIP[c.st]));
     info.appendChild(nm);
     info.appendChild(el('div','addr',c.address));
+    if(c.st==='route'){var gn=geoRead()['n:'+String(c.address).trim()];if(gn)info.appendChild(el('div','stats','במפה: '+gn))}
     if(c.notes)info.appendChild(el('span','tag',c.notes));
     if((c.st==='wait'||c.st==='route')&&c.waitSince){
       info.appendChild(el('div','wait'+((Date.now()-c.waitSince>=7*DAY)?' old':''),'ממתין מאז '+fmtDT(c.waitSince)+' · '+daysLabel(c.waitSince,Date.now())));
@@ -391,7 +392,7 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
   };
 
   /* ---------- order by proximity (Claude estimate) ---------- */
-  var GEO='honey-geo-v1';
+  var GEO='honey-geo-v2';
   function geoRead(){try{return JSON.parse(localStorage.getItem(GEO)||'{}')}catch(e){return {}}}
   function geoWrite(o){try{localStorage.setItem(GEO,JSON.stringify(o))}catch(e){}}
   function wait(ms){return new Promise(function(r){setTimeout(r,ms)})}
@@ -399,12 +400,17 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     var cache=geoRead(),k=addr.trim();
     if(cache[k])return cache[k];
     if(!first)await wait(1100);
-    var r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&accept-language=he&q='+encodeURIComponent(k));
+    var base='https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&accept-language=he&q='+encodeURIComponent(k);
+    var r=await fetch(base+'&viewbox=34.5,31.6,35.3,30.9&bounded=1');
     if(!r.ok)throw new Error('geo');
     var j=await r.json();
+    if(!j.length){
+      await wait(1100);
+      r=await fetch(base);if(!r.ok)throw new Error('geo');j=await r.json();
+    }
     if(!j.length){var e=new Error('notfound');e.addr=k;throw e}
     var pt=[parseFloat(j[0].lon),parseFloat(j[0].lat)];
-    cache=geoRead();cache[k]=pt;geoWrite(cache);
+    cache=geoRead();cache[k]=pt;cache['n:'+k]=String(j[0].display_name||'').split(',').slice(0,3).join(',').trim();geoWrite(cache);
     return pt;
   }
   async function roadOrder(items,progress){
@@ -415,7 +421,12 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     for(i=0;i<addrs.length;i++){
       var had=!!cache[addrs[i].trim()];
       if(progress)progress(i+1,addrs.length);
-      pts.push(await geocode(addrs[i],fresh===0||had));
+      var isEnd=i===0||(!round&&i===addrs.length-1),pt;
+      try{pt=await geocode(addrs[i],fresh===0||had)}catch(er){
+        var town=addrs[i].split(',').slice(1).join(',').trim();
+        if(isEnd&&er.message==='notfound'&&town){pt=await geocode(town,false)}else throw er;
+      }
+      pts.push(pt);
       if(!had)fresh++;
     }
     var url='https://router.project-osrm.org/trip/v1/driving/'+pts.map(function(p){return p[0]+','+p[1]}).join(';')+
