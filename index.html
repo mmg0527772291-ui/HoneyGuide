@@ -335,7 +335,7 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     }
 
     /* delivery */
-    $('reorder').disabled=rl.length<2||!sample;
+    $('reorder').disabled=rl.length<2;
     $('wa').disabled=!rl.length;
     var lg=$('legs');lg.textContent='';
     if(rl.length){
@@ -391,7 +391,54 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
   };
 
   /* ---------- order by proximity (Claude estimate) ---------- */
-  async function proximity(items){
+  var GEO='honey-geo-v1';
+  function geoRead(){try{return JSON.parse(localStorage.getItem(GEO)||'{}')}catch(e){return {}}}
+  function geoWrite(o){try{localStorage.setItem(GEO,JSON.stringify(o))}catch(e){}}
+  function wait(ms){return new Promise(function(r){setTimeout(r,ms)})}
+  async function geocode(addr,first){
+    var cache=geoRead(),k=addr.trim();
+    if(cache[k])return cache[k];
+    if(!first)await wait(1100);
+    var r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&accept-language=he&q='+encodeURIComponent(k));
+    if(!r.ok)throw new Error('geo');
+    var j=await r.json();
+    if(!j.length){var e=new Error('notfound');e.addr=k;throw e}
+    var pt=[parseFloat(j[0].lon),parseFloat(j[0].lat)];
+    cache=geoRead();cache[k]=pt;geoWrite(cache);
+    return pt;
+  }
+  async function roadOrder(items,progress){
+    var org=getOrigin(),end=getEnd(),round=end===org,pts=[],i=0,fresh=0;
+    var addrs=[org].concat(items.map(function(c){return c.address}));
+    if(!round)addrs.push(end);
+    var cache=geoRead();
+    for(i=0;i<addrs.length;i++){
+      var had=!!cache[addrs[i].trim()];
+      if(progress)progress(i+1,addrs.length);
+      pts.push(await geocode(addrs[i],fresh===0||had));
+      if(!had)fresh++;
+    }
+    var url='https://router.project-osrm.org/trip/v1/driving/'+pts.map(function(p){return p[0]+','+p[1]}).join(';')+
+      (round?'?roundtrip=true&source=first':'?roundtrip=false&source=first&destination=last')+'&overview=false';
+    var r=await fetch(url);if(!r.ok)throw new Error('osrm');
+    var j=await r.json();
+    if(j.code!=='Ok'||!j.trips||!j.trips[0])throw new Error('osrm');
+    var pos=j.waypoints.map(function(w){return w.waypoint_index});
+    var idx=items.map(function(_,n){return n}).sort(function(a,b){return pos[a+1]-pos[b+1]});
+    var km=Math.round(j.trips[0].distance/100)/10,min=Math.round(j.trips[0].duration/60);
+    return {order:idx,real:true,why:'סודר לפי כבישים אמיתיים: כ-'+km+' ק"מ, בערך '+min+' דקות נסיעה.'};
+  }
+  function geoMsg(e){
+    if(e&&e.message==='notfound')return 'לא מצאתי במפה את הכתובת "'+e.addr+'". תקן אותה ונסה שוב.';
+    return 'שירות המפות לא ענה. נסה שוב עוד רגע.';
+  }
+  async function proximity(items,progress){
+    try{return await roadOrder(items,progress)}catch(e){
+      if(!sample||(e&&e.message==='notfound'))throw e;
+    }
+    return aiProximity(items);
+  }
+  async function aiProximity(items){
     var prompt='You plan a driving delivery run in Israel. The van leaves from the warehouse at: "'+getOrigin()+'" (Moshav Gilat, northern Negev). After the last stop it must end at: "'+getEnd()+'".\nStops:\n'+
       items.map(function(c,i){return i+': '+c.address}).join('\n')+
       '\nReturn the visiting order that minimizes total driving distance and time, starting from the warehouse, visiting every stop once, and then driving to the end point. Count the final leg to the end point in the total, so the stops nearest the end point come last. Group stops in the same town together and use real geography and main roads. Answer with JSON only: {"order":[indexes of all stops, each once],"why":"one short Hebrew sentence"}';
@@ -406,25 +453,26 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     if(!items.length)return;
     var btn=$('todeliv');btn.disabled=true;btn.textContent='מסדר...';showErr('');
     var base=nextOrder(), seq=items.map(function(_,i){return i}), why='', failed=false;
-    if(items.length>1&&sample){
-      try{var r=await proximity(items);seq=r.order;why=r.why}catch(e){failed=true}
-    }else if(items.length>1){failed=true}
+    var real=false,errm='';
+    if(items.length>1){
+      try{var r=await proximity(items,function(a,b){btn.textContent='מאתר כתובות '+a+'/'+b})}catch(e){failed=true;errm=geoMsg(e)}
+      if(r){seq=r.order;why=r.why;real=!!r.real}
+    }
     seq.forEach(function(idx,k){patch(items[idx],{st:'route',order:base+k})});
     tab('route');
     if(items.length<2)notify(items.length+' לקוח עבר לחלוקה');
-    else if(failed)notify('הלקוחות עברו לחלוקה לפי זמן ההמתנה. הסידור לפי המחסן לא הצליח, אפשר ללחוץ "סדר מחדש לפי המחסן".');
-    else notify((why||'הלקוחות עברו לחלוקה וסודרו לפי המחסן.')+' הסדר הוא הערכה לפי הכתובות. כדאי לבדוק ב-Google Maps.');
+    else if(failed)notify('הלקוחות עברו לחלוקה לפי זמן ההמתנה. '+errm+' אחרי התיקון לחץ "סדר מחדש לפי המחסן".');
+    else notify((why||'הלקוחות עברו לחלוקה וסודרו לפי המחסן.')+(real?'':' הסדר הוא הערכה לפי הכתובות. כדאי לבדוק ב-Google Maps.'));
   };
   $('reorder').onclick=async function(){
-    if(!sample)return;
     var p=routeList();if(p.length<2)return;
     var btn=$('reorder');btn.disabled=true;btn.textContent='מסדר...';showErr('');
     try{
-      var r=await proximity(p);
+      var r=await proximity(p,function(a,b){btn.textContent='מאתר כתובות '+a+'/'+b});
       var base=nextOrder();
       await Promise.all(r.order.map(function(i,k){return patch(p[i],{order:base+k})}));
-      notify((r.why||'החלוקה סודרה.')+' זו הערכה לפי הכתובות, לא חישוב כבישים אמיתי.');
-    }catch(e){showErr(e&&e.code==='not_granted'?'לא ניתנה הרשאה לסידור':'הסידור נכשל, נסה שוב')}
+      notify((r.why||'החלוקה סודרה.')+(r.real?'':' זו הערכה לפי הכתובות, לא חישוב כבישים אמיתי.'));
+    }catch(e){showErr(e&&e.code==='not_granted'?'לא ניתנה הרשאה לסידור':geoMsg(e))}
     btn.textContent='סדר מחדש לפי המחסן';render();
   };
 
