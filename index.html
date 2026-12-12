@@ -589,13 +589,13 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     Promise.all(vs.map(function(q){return fromGov(q).catch(function(){return null})})).then(function(all){
       if(my!==sugSeq)return;
       if(all.every(function(a){return a===null})){
-        return fromOsm(sp.street,sp.city).then(function(l){if(my===sugSeq)finish(l)}).catch(function(){if(my===sugSeq)showSug([],sp,'אין חיבור לרשימת הרחובות. אפשר להקליד את הכתובת ידנית')});
+        return fromOsm(sp.street,sp.city).then(function(l){if(my===sugSeq)finish(l,false)}).catch(function(){if(my===sugSeq)showSug([],sp,'אין חיבור לרשימת הרחובות. אפשר להקליד את הכתובת ידנית')});
       }
       var seen={},list=[];
       all.forEach(function(a){(a||[]).forEach(function(x){var k=x.street+'|'+x.city;if(!seen[k]){seen[k]=1;list.push(x)}})});
-      finish(list);
+      finish(list,true);
     });
-    function finish(list){
+    function finish(list,govOk){
       var c=sp.city;
       if(c)list=list.filter(function(x){return x.city.indexOf(c)===0});
       list.sort(function(a,b){
@@ -604,7 +604,7 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
         var ba=a.city==='באר שבע'?0:1,bb=b.city==='באר שבע'?0:1;
         return ba-bb;
       });
-      showSug(list.slice(0,8),sp,list.length?'':'לא נמצא רחוב כזה. בדוק את האיות או המשך להקליד ידנית');
+      showSug(list.slice(0,8),sp,list.length?'':'לא נמצא רחוב כזה ('+(govOk?'ברשימת הרחובות הרשמית':'רשימת הרחובות הרשמית לא ענתה, נבדק במפה')+'). בדוק את האיות או המשך להקליד ידנית');
     }
   }
   $('f-addr').addEventListener('input',function(){clearTimeout(sugTimer);sugTimer=setTimeout(runSug,500)});
