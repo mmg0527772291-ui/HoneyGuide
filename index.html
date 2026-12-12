@@ -25,6 +25,11 @@ body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15p
 .wrap{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px;min-width:0}
 header{padding-top:18px}
 h1{font-size:24px;margin:0;font-weight:800;letter-spacing:-.01em}
+.sug{display:none;margin-top:4px;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.sug.on{display:block}
+.sug button{display:block;width:100%;text-align:right;background:transparent;border:0;border-bottom:1px solid var(--line);padding:11px 12px;font-size:16px;color:var(--ink)}
+.sug button:last-child{border-bottom:0}
+.sug .hint{padding:10px 12px;color:var(--muted);font-size:13px}
 .stats{color:var(--muted);font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
 .bar{height:6px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
@@ -136,7 +141,7 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
         <input id="paste" type="text" placeholder="הדבק שם, טלפון וכתובת" style="margin-top:6px;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px">
       </div>
       <div><label for="f-name">שם הלקוח</label><input id="f-name" type="text" placeholder="ישראל ישראלי"></div>
-      <div><label for="f-addr">כתובת</label><input id="f-addr" type="text" placeholder="הרצל 5, באר שבע"></div>
+      <div><label for="f-addr">כתובת</label><input id="f-addr" type="text" placeholder="הרצל 5, באר שבע" autocomplete="off"><div id="sug" class="sug"></div></div>
       <div><label for="f-phone">טלפון</label><input id="f-phone" type="text" inputmode="tel" placeholder="050-1234567"></div>
       <div><label for="f-notes">מה הלקוח ביקש (יופיע כתזכורת לפני היציאה)</label><input id="f-notes" type="text" placeholder="2 צנצנות תפרחת, לא מתוק מדי, להשאיר ליד הדלת"></div>
       <div class="actions">
@@ -424,6 +429,85 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
   };
 
   /* ---------- form ---------- */
+
+  /* ---------- address autocomplete (Israeli streets and cities) ---------- */
+  var STREETS='https://data.gov.il/api/3/action/datastore_search?resource_id=9ad3862c-8391-4b2f-84a4-2d4c68625f4b&limit=60&q=';
+  var sugTimer=0,sugSeq=0,sugCache={};
+  function splitAddr(v){
+    var parts=v.split(',');var left=parts[0].trim(),city=parts.slice(1).join(',').trim();
+    var m=left.match(/^(.*?)[\s]+(\d+\s?[א-ת]?)$/);
+    return {street:(m?m[1]:left).trim(),num:m?m[2].replace(/\s/g,''):'',city:city};
+  }
+  function variants(t){
+    var out=[t],i;
+    for(i=0;i<t.length&&out.length<9;i++){
+      if(t[i]==='י'||t[i]==='ו')out.push(t.slice(0,i)+t.slice(i+1));
+      else if(i>0&&i<t.length-1&&/[א-ת]/.test(t[i])&&/[א-ת]/.test(t[i-1]))out.push(t.slice(0,i)+'י'+t.slice(i));
+    }
+    return out.filter(function(x,k){return x.length>1&&out.indexOf(x)===k});
+  }
+  function fromGov(q){
+    if(sugCache[q])return Promise.resolve(sugCache[q]);
+    return fetch(STREETS+encodeURIComponent(q)).then(function(r){if(!r.ok)throw new Error('http '+r.status);return r.json()}).then(function(j){
+      var rows=(j.result&&j.result.records)||[],out=[];
+      rows.forEach(function(r){
+        var st='',ct='';
+        Object.keys(r).forEach(function(k){
+          if(/רחוב/.test(k)&&/שם/.test(k)&&typeof r[k]==='string')st=r[k].trim();
+          if(/ישוב/.test(k)&&/שם/.test(k)&&typeof r[k]==='string')ct=r[k].trim();
+        });
+        if(st&&ct)out.push({street:st,city:ct});
+      });
+      sugCache[q]=out;return out;
+    });
+  }
+  function fromOsm(q,city){
+    var u='https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&accept-language=he&countrycodes=il&limit=8&q='+encodeURIComponent(q+(city?' '+city:''));
+    return fetch(u).then(function(r){return r.json()}).then(function(rows){
+      return rows.map(function(r){var a=r.address||{};
+        return {street:a.road||a.pedestrian||'',city:a.city||a.town||a.village||a.municipality||''}}).filter(function(x){return x.street&&x.city});
+    });
+  }
+  function showSug(list,sp,msg){
+    var box=$('sug');box.innerHTML='';
+    if(msg){var h=document.createElement('div');h.className='hint';h.textContent=msg;box.appendChild(h)}
+    list.forEach(function(x){
+      var b=document.createElement('button');b.type='button';
+      b.textContent=x.street+(sp.num?' '+sp.num:'')+', '+x.city;
+      b.onclick=function(){$('f-addr').value=x.street+(sp.num?' '+sp.num:'')+', '+x.city;box.className='sug';
+        
+      };
+      box.appendChild(b);
+    });
+    box.className='sug'+((list.length||msg)?' on':'');
+  }
+  function runSug(){
+    var v=$('f-addr').value,sp=splitAddr(v),my=++sugSeq;
+    if(sp.street.length<2){showSug([],sp);return}
+    var vs=variants(sp.street);
+    Promise.all(vs.map(function(q){return fromGov(q).catch(function(){return null})})).then(function(all){
+      if(my!==sugSeq)return;
+      if(all.every(function(a){return a===null})){
+        return fromOsm(sp.street,sp.city).then(function(l){if(my===sugSeq)finish(l)}).catch(function(){if(my===sugSeq)showSug([],sp,'אין חיבור לרשימת הרחובות. אפשר להקליד את הכתובת ידנית')});
+      }
+      var seen={},list=[];
+      all.forEach(function(a){(a||[]).forEach(function(x){var k=x.street+'|'+x.city;if(!seen[k]){seen[k]=1;list.push(x)}})});
+      finish(list);
+    });
+    function finish(list){
+      var c=sp.city;
+      if(c)list=list.filter(function(x){return x.city.indexOf(c)===0});
+      list.sort(function(a,b){
+        var ea=a.street===sp.street?0:1,eb=b.street===sp.street?0:1;
+        if(ea!==eb)return ea-eb;
+        var ba=a.city==='באר שבע'?0:1,bb=b.city==='באר שבע'?0:1;
+        return ba-bb;
+      });
+      showSug(list.slice(0,8),sp,list.length?'':'לא נמצא רחוב כזה. בדוק את האיות או המשך להקליד ידנית');
+    }
+  }
+  $('f-addr').addEventListener('input',function(){clearTimeout(sugTimer);sugTimer=setTimeout(runSug,500)});
+  $('f-addr').addEventListener('blur',function(){setTimeout(function(){$('sug').className='sug'},250)});
   function pm(t){$('pickmsg').textContent=t}
   function resetForm(){editId=null;['f-name','f-addr','f-notes','f-phone','paste'].forEach(function(i){$(i).value=''});pm('');$('save').textContent='שמור לקוח'}
   function startEdit(c){editId=c.id;$('f-name').value=c.name;$('f-addr').value=c.address;$('f-notes').value=c.notes||'';$('f-phone').value=c.phone||'';$('save').textContent='שמור שינויים';tab('add')}
