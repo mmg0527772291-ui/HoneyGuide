@@ -152,6 +152,7 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
   </section>
 
   <div class="foot" id="foot"></div>
+  <div class="foot" id="cloud" style="display:none;margin-top:6px"></div>
 </div>
 
 <script>
@@ -171,8 +172,10 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     if(!n.lastDelivered&&n.doneAt)n.lastDelivered=n.doneAt;
     return n;
   }
-  function lsRead(){try{var d=JSON.parse(localStorage.getItem(LS)||'{}');customers=(d.c||[]).map(norm);originVal=d.o||'';endVal=d.e||''}catch(e){}}
-  function lsWrite(){try{localStorage.setItem(LS,JSON.stringify({c:customers,o:originVal,e:endVal}))}catch(e){}}
+  var localU=0;
+  function lsRead(){try{var d=JSON.parse(localStorage.getItem(LS)||'{}');customers=(d.c||[]).map(norm);originVal=d.o||'';endVal=d.e||'';localU=d.u||0}catch(e){}}
+  function lsRaw(){try{localStorage.setItem(LS,JSON.stringify({c:customers,o:originVal,e:endVal,u:localU}))}catch(e){}}
+  function lsWrite(){localU=Date.now();lsRaw();cloudPush()}
   function uid(){return Math.random().toString(36).slice(2,10)}
   function waNum(p){var d=String(p||'').replace(/[^\d+]/g,'');if(!d)return '';if(d.charAt(0)==='+')return d.slice(1);if(d.indexOf('00')===0)return d.slice(2);if(d.charAt(0)==='0')return '972'+d.slice(1);return d}
   function waze(a){return 'https://waze.com/ul?q='+encodeURIComponent(a)+'&navigate=yes'}
@@ -720,6 +723,58 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     window.open('https://wa.me/?text='+encodeURIComponent(m),'_blank');
   };
 
+
+  /* ---------- cloud backup (Firebase, optional) ---------- */
+  /* Paste the Firebase web config object here to turn cloud backup on. */
+  var FBCFG=null;
+  var FBV='10.12.2',cloudRef=null,cloudUser=null,cloudTimer=0,cloudOn=false;
+  function cloudMsg(t,btn){
+    var b=$('cloud');b.style.display='block';b.textContent=t+' ';
+    if(btn){var x=el('button','btn',btn.label);x.type='button';x.onclick=btn.fn;x.style.padding='4px 10px';b.appendChild(x)}
+  }
+  function loadScript(u){return new Promise(function(ok,no){var s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+  function cloudPush(){
+    if(!cloudRef||!cloudUser)return;
+    clearTimeout(cloudTimer);
+    cloudTimer=setTimeout(function(){
+      cloudRef.set({json:JSON.stringify({c:customers,o:originVal,e:endVal}),u:localU}).then(function(){cloudMsg('מחובר כ-'+cloudUser.email+'. הנתונים מגובים בענן.',{label:'התנתק',fn:cloudOut})}).catch(function(){cloudMsg('הגיבוי בענן נכשל. הנתונים עדיין שמורים במכשיר.')});
+    },700);
+  }
+  function cloudApply(v){
+    try{var d=JSON.parse(v.json);customers=(d.c||[]).map(norm);originVal=d.o||originVal;endVal=d.e||'';localU=v.u;lsRaw();setOriginInput(originVal);$('endpt').value=endVal;render()}catch(e){}
+  }
+  function cloudOut(){try{firebase.auth().signOut()}catch(e){}}
+  function cloudIn(){
+    var pr=new firebase.auth.GoogleAuthProvider();
+    firebase.auth().signInWithPopup(pr).catch(function(e){
+      if(e&&e.code==='auth/popup-blocked'||e&&e.code==='auth/operation-not-supported-in-this-environment')firebase.auth().signInWithRedirect(pr);
+      else cloudMsg('ההתחברות נכשלה. נסה שוב.',{label:'התחבר עם Google',fn:cloudIn});
+    });
+  }
+  async function cloudInit(){
+    if(!FBCFG||!useLocal)return;
+    try{
+      await loadScript('https://www.gstatic.com/firebasejs/'+FBV+'/firebase-app-compat.js');
+      await Promise.all([loadScript('https://www.gstatic.com/firebasejs/'+FBV+'/firebase-auth-compat.js'),loadScript('https://www.gstatic.com/firebasejs/'+FBV+'/firebase-database-compat.js')]);
+      firebase.initializeApp(FBCFG);
+    }catch(e){cloudMsg('גיבוי בענן לא זמין כרגע (אין חיבור).');return}
+    cloudMsg('גיבוי בענן כבוי.',{label:'התחבר עם Google',fn:cloudIn});
+    firebase.auth().onAuthStateChanged(function(u){
+      if(cloudRef){try{cloudRef.off()}catch(e){}cloudRef=null}
+      cloudUser=u;
+      if(!u){cloudMsg('גיבוי בענן כבוי.',{label:'התחבר עם Google',fn:cloudIn});return}
+      cloudMsg('מתחבר...');
+      cloudRef=firebase.database().ref('honeyroute/main');
+      cloudRef.on('value',function(snap){
+        var v=snap.val();
+        if(!v||!v.json){if(customers.length||originVal){cloudOn=true;cloudPush()}else cloudMsg('מחובר כ-'+u.email+'. הענן ריק.',{label:'התנתק',fn:cloudOut});return}
+        if(v.u>localU){cloudApply(v);cloudMsg('מחובר כ-'+u.email+'. נטענו הנתונים מהענן.',{label:'התנתק',fn:cloudOut})}
+        else if(v.u<localU){cloudPush()}
+        else cloudMsg('מחובר כ-'+u.email+'. הנתונים מגובים בענן.',{label:'התנתק',fn:cloudOut});
+      },function(){cloudMsg('אין הרשאה לענן. ודא שהתחברת עם החשבון הנכון.',{label:'התנתק',fn:cloudOut})});
+    });
+  }
+
   /* ---------- boot ---------- */
   function setOriginInput(v){if(document.activeElement!==$('origin'))$('origin').value=v}
   async function boot(){
@@ -729,7 +784,7 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
     if(!db){
       useLocal=true;lsRead();
       if(!originVal){originVal=DEF;lsWrite()}
-      setOriginInput(originVal);$('endpt').value=endVal;$('foot').textContent='הנתונים נשמרים במכשיר הזה בלבד';render();return;
+      setOriginInput(originVal);$('endpt').value=endVal;$('foot').textContent='הנתונים נשמרים במכשיר הזה בלבד';render();cloudInit();return;
     }
     col=db.collection('customers');
     col.onSnapshot(function(snap){
