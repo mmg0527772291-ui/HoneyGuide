@@ -347,7 +347,7 @@ form input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);
       if(rl.length>1)lg.appendChild(el('div','stats','Waze מנווט ליעד אחד בכל פעם. אחרי שמסמנים "נמסר", הכפתור עובר לעצירה הבאה. לכל המסלול יחד לחץ על הכפתור של Google Maps.'));
     }
     var gc=geoRead();
-    function xy(a,own){var q=own||gc[String(a).trim()];return q?q[1]+','+q[0]:a}
+    function xy(a){return a}
     var pts=rl.map(function(x){return xy(x.address,x.geo&&x.geoFor===String(x.address).trim()?x.geo:null)});if(rl.length)pts.push(xy(getEnd()));
     for(var s=0;s<pts.length;s+=9){
       var ch=pts.slice(s,s+9);
